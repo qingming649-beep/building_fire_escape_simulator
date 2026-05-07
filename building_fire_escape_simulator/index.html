@@ -1,0 +1,1501 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>楼宇火灾疏散模拟系统</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1a1a2e;
+            color: #eee;
+            overflow: hidden;
+        }
+        
+        .container {
+            display: flex;
+            height: 100vh;
+        }
+        
+        .canvas-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #16213e;
+        }
+        
+        #simulationCanvas {
+            background-color: #0f3460;
+            border: 2px solid #e94560;
+            box-shadow: 0 0 20px rgba(233, 69, 96, 0.3);
+        }
+        
+        .sidebar {
+            width: 320px;
+            background-color: #1a1a2e;
+            padding: 20px;
+            overflow-y: auto;
+            border-left: 1px solid #333;
+        }
+        
+        h1 {
+            color: #e94560;
+            margin-bottom: 20px;
+            font-size: 1.5rem;
+            text-align: center;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #333;
+        }
+        
+        .control-group {
+            margin-bottom: 20px;
+        }
+        
+        .control-group h3 {
+            color: #e94560;
+            margin-bottom: 10px;
+            font-size: 1rem;
+        }
+        
+        .control-btn {
+            background-color: #e94560;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            margin: 5px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background-color 0.3s;
+        }
+        
+        .control-btn:hover {
+            background-color: #f0627d;
+        }
+        
+        .control-btn:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+        }
+        
+        .control-btn.secondary {
+            background-color: #533483;
+        }
+        
+        .control-btn.secondary:hover {
+            background-color: #6f42c1;
+        }
+        
+        .slider-container {
+            margin: 10px 0;
+        }
+        
+        .slider-container label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.9rem;
+        }
+        
+        .slider-container input[type="range"] {
+            width: 100%;
+            margin-bottom: 5px;
+        }
+        
+        .slider-value {
+            text-align: right;
+            font-size: 0.8rem;
+            color: #e94560;
+        }
+        
+        .data-panel {
+            background-color: #16213e;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .data-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 0.9rem;
+        }
+        
+        .data-item:last-child {
+            margin-bottom: 0;
+        }
+        
+        .data-label {
+            color: #aaa;
+        }
+        
+        .data-value {
+            color: #e94560;
+            font-weight: bold;
+        }
+        
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            font-size: 0.8rem;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+        }
+        
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        
+        .status-running {
+            background-color: #4ade80;
+        }
+        
+        .status-paused {
+            background-color: #fbbf24;
+        }
+        
+        .status-stopped {
+            background-color: #ef4444;
+        }
+        
+        .congestion-map {
+            margin-top: 10px;
+            padding: 10px;
+            background-color: #0f3460;
+            border-radius: 5px;
+        }
+        
+        .congestion-map h4 {
+            margin-bottom: 10px;
+            color: #e94560;
+        }
+        
+        .congestion-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+            font-size: 0.85rem;
+        }
+        
+        .congestion-level {
+            padding: 2px 8px;
+            border-radius: 3px;
+            font-weight: bold;
+        }
+        
+        .low { background-color: #4ade80; color: #1a1a2e; }
+        .medium { background-color: #fbbf24; color: #1a1a2e; }
+        .high { background-color: #f97316; color: #1a1a2e; }
+        .critical { background-color: #ef4444; color: white; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="canvas-container">
+            <canvas id="simulationCanvas" width="1000" height="700"></canvas>
+        </div>
+        <div class="sidebar">
+            <h1>🔥 楼宇火灾疏散模拟</h1>
+            
+            <div class="control-group">
+                <h3>控制中心</h3>
+                <div style="margin-bottom: 10px;">
+                    <span id="statusIndicator" class="status-indicator status-stopped"></span>
+                    <span id="statusText">状态: 已停止</span>
+                </div>
+                <button id="startBtn" class="control-btn">开始模拟</button>
+                <button id="pauseBtn" class="control-btn secondary" disabled>暂停</button>
+                <button id="resetBtn" class="control-btn secondary">重置</button>
+            </div>
+            
+            <div class="control-group">
+                <h3>模拟参数</h3>
+                <div class="slider-container">
+                    <label>模拟速度:</label>
+                    <input type="range" id="speedSlider" min="0.5" max="3" step="0.1" value="1">
+                    <div class="slider-value">当前: <span id="speedValue">1.0</span>x</div>
+                </div>
+                <div class="slider-container">
+                    <label>人员数量:</label>
+                    <input type="range" id="peopleSlider" min="10" max="100" step="5" value="50">
+                    <div class="slider-value">当前: <span id="peopleValue">50</span> 人</div>
+                </div>
+                <div class="slider-container">
+                    <label>烟雾扩散速度:</label>
+                    <input type="range" id="smokeSlider" min="0.5" max="5" step="0.1" value="3">
+                    <div class="slider-value">当前: <span id="smokeValue">3.0</span>x</div>
+                </div>
+                
+                <div style="margin-top: 15px; padding: 10px; background-color: #16213e; border-radius: 5px;">
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                        <input type="checkbox" id="debugLayerCheckbox" checked>
+                        <span style="color: #4ade80; font-weight: bold;">显示调试人员图层（大蓝点+编号）</span>
+                    </label>
+                </div>
+            </div>
+            
+            <div class="data-panel">
+                <h3>实时数据</h3>
+                <div class="data-item">
+                    <span class="data-label">已疏散人数:</span>
+                    <span class="data-value" id="evacuatedCount">0</span>
+                </div>
+                <div class="data-item">
+                    <span class="data-label">待疏散人数:</span>
+                    <span class="data-value" id="remainingCount">0</span>
+                </div>
+                <div class="data-item">
+                    <span class="data-label">模拟时间:</span>
+                    <span class="data-value" id="simulationTime">00:00</span>
+                </div>
+                <div class="data-item">
+                    <span class="data-label">预计总时间:</span>
+                    <span class="data-value" id="estimatedTime">--:--</span>
+                </div>
+                <div class="data-item">
+                    <span class="data-label">受烟雾影响人数:</span>
+                    <span class="data-value" id="smokeAffected">0</span>
+                </div>
+            </div>
+            
+            <div class="data-panel">
+                <h3>拥堵区域</h3>
+                <div id="congestionMap" class="congestion-map">
+                    <h4>当前拥堵状况:</h4>
+                    <div id="congestionList">
+                        <p style="color: #aaa; font-size: 0.85rem;">暂无拥堵数据</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="control-group">
+                <h3>图例</h3>
+                <div class="legend">
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #4ade80;"></div>
+                        <span>房间</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #533483;"></div>
+                        <span>走廊</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #e94560;"></div>
+                        <span>出口</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #3b82f6;"></div>
+                        <span>人员</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #f97316;"></div>
+                        <span>火源</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: rgba(100, 100, 100, 0.7);"></div>
+                        <span>烟雾</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 楼宇火灾疏散模拟系统
+        const canvas = document.getElementById('simulationCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // 模拟状态
+        let simulationState = {
+            isRunning: false,
+            isPaused: false,
+            speed: 1.0,
+            smokeSpeed: 1.0,
+            simulationTime: 0,
+            lastUpdateTime: 0,
+            lastDebugTime: 0
+        };
+        
+        // 楼宇结构数据
+        const building = {
+            floor: {
+                width: 1000,
+                height: 700,
+                wallThickness: 10,
+                wallColor: '#333'
+            },
+            rooms: [],
+            corridors: [],
+            exits: [],
+            fireSource: null
+        };
+        
+        // 人群数据
+        let people = [];
+        
+        // 烟雾数据
+        let smokeCells = [];
+        const smokeCellSize = 20;
+        
+        // 初始化楼宇结构
+        function initBuilding() {
+            building.rooms = [];
+            building.corridors = [];
+            building.exits = [];
+            
+            // 创建房间布局
+            const roomWidth = 150;
+            const roomHeight = 120;
+            const corridorWidth = 100;
+            const startX = 50;
+            const startY = 50;
+            const spacing = 20;
+            
+            // 左侧房间 (3行2列)
+            for (let row = 0; row < 3; row++) {
+                for (let col = 0; col < 2; col++) {
+                    building.rooms.push({
+                        id: `room_${row}_${col}`,
+                        x: startX + col * (roomWidth + spacing),
+                        y: startY + row * (roomHeight + spacing),
+                        width: roomWidth,
+                        height: roomHeight,
+                        name: `房间 ${row * 2 + col + 1}`,
+                        color: '#4ade80',
+                        exits: []
+                    });
+                }
+            }
+            
+            // 右侧房间 (3行2列)
+            const rightStartX = startX + 2 * (roomWidth + spacing) + corridorWidth;
+            for (let row = 0; row < 3; row++) {
+                for (let col = 0; col < 2; col++) {
+                    building.rooms.push({
+                        id: `room_${row}_${col + 4}`,
+                        x: rightStartX + col * (roomWidth + spacing),
+                        y: startY + row * (roomHeight + spacing),
+                        width: roomWidth,
+                        height: roomHeight,
+                        name: `房间 ${row * 2 + col + 7}`,
+                        color: '#4ade80',
+                        exits: []
+                    });
+                }
+            }
+            
+            // 创建走廊
+            const corridorX = startX + 2 * (roomWidth + spacing);
+            building.corridors.push({
+                id: 'corridor_1',
+                x: corridorX,
+                y: startY - 10,
+                width: corridorWidth,
+                height: 3 * (roomHeight + spacing) - spacing + 20,
+                name: '主走廊',
+                color: '#533483'
+            });
+            
+            // 创建出口
+            building.exits.push({
+                id: 'exit_1',
+                x: corridorX + corridorWidth / 2 - 30,
+                y: 600,
+                width: 60,
+                height: 30,
+                name: '出口 1',
+                color: '#e94560'
+            });
+            
+            building.exits.push({
+                id: 'exit_2',
+                x: corridorX + corridorWidth / 2 - 30,
+                y: 50,
+                width: 60,
+                height: 30,
+                name: '出口 2',
+                color: '#e94560'
+            });
+            
+            // 设置火源位置 (在走廊中间，便于测试烟雾影响)
+            building.fireSource = {
+                x: corridorX + corridorWidth / 2,
+                y: startY + (3 * (roomHeight + spacing) - spacing) / 2,
+                radius: 25,
+                intensity: 1.5,
+                color: '#f97316'
+            };
+            
+            // 初始化房间出口连接
+            // 为每个房间添加到走廊的出口点
+            building.rooms.forEach(room => {
+                // 判断房间是在走廊左侧还是右侧
+                const corridorX = startX + 2 * (roomWidth + spacing);
+                const isLeftSide = room.x < corridorX;
+                
+                if (isLeftSide) {
+                    // 左侧房间，右侧有出口到走廊
+                    room.exits.push({
+                        x: room.x + room.width,
+                        y: room.y + room.height / 2
+                    });
+                } else {
+                    // 右侧房间，左侧有出口到走廊
+                    room.exits.push({
+                        x: room.x,
+                        y: room.y + room.height / 2
+                    });
+                }
+            });
+        }
+        
+        // 初始化人群
+        function initPeople(count) {
+            people = [];
+            
+            // 计算每个房间分配的人数
+            const roomCount = building.rooms.length;
+            const peoplePerRoom = Math.floor(count / roomCount);
+            let remainingPeople = count % roomCount;
+            
+            building.rooms.forEach(room => {
+                let roomPeople = peoplePerRoom;
+                if (remainingPeople > 0) {
+                    roomPeople++;
+                    remainingPeople--;
+                }
+                
+                for (let i = 0; i < roomPeople; i++) {
+                    const person = createPerson(room);
+                    people.push(person);
+                }
+            });
+        }
+        
+        // 创建一个人
+        function createPerson(room) {
+            // 在房间内随机位置
+            const margin = 20;
+            const x = room.x + margin + Math.random() * (room.width - 2 * margin);
+            const y = room.y + margin + Math.random() * (room.height - 2 * margin);
+            
+            // 随机属性
+            const speed = 1.5 + Math.random() * 1.0; // 基础速度
+            const panicLevel = 0.1 + Math.random() * 0.4; // 恐慌程度，影响决策
+            const ageFactor = 0.7 + Math.random() * 0.6; // 年龄因素，影响速度
+            
+            return {
+                id: `person_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+                x: x,
+                y: y,
+                radius: 25,
+                speed: speed * ageFactor,
+                panicLevel: panicLevel,
+                ageFactor: ageFactor,
+                state: 'in_room', // in_room, moving_to_exit, evacuating, evacuated, affected_by_smoke
+                currentRoom: room,
+                path: [],
+                pathIndex: 0,
+                targetExit: null,
+                isEvacuated: false,
+                isAffectedBySmoke: false,
+                color: '#ef4444',
+                affectedColor: '#f97316',
+                slowdownFactor: 1.0
+            };
+        }
+        
+        // 初始化烟雾
+        function initSmoke() {
+            smokeCells = [];
+            const gridWidth = Math.ceil(canvas.width / smokeCellSize);
+            const gridHeight = Math.ceil(canvas.height / smokeCellSize);
+            
+            for (let x = 0; x < gridWidth; x++) {
+                for (let y = 0; y < gridHeight; y++) {
+                    smokeCells.push({
+                        x: x,
+                        y: y,
+                        density: 0,
+                        maxDensity: 1.0
+                    });
+                }
+            }
+            
+            // 初始火源位置的烟雾
+            const fireGridX = Math.floor(building.fireSource.x / smokeCellSize);
+            const fireGridY = Math.floor(building.fireSource.y / smokeCellSize);
+            const fireCell = smokeCells.find(cell => cell.x === fireGridX && cell.y === fireGridY);
+            if (fireCell) {
+                fireCell.density = 0.8;
+            }
+        }
+        
+        // 路径规划 - 计算从起点到出口的最短路径
+        function findPath(startX, startY, targetExit) {
+            // 简化的路径规划：直接向出口移动
+            const path = [];
+            
+            // 首先，计算从当前位置到房间出口的路径
+            if (people[0] && people[0].currentRoom) {
+                const roomExit = people[0].currentRoom.exits[0];
+                if (roomExit) {
+                    path.push({ x: roomExit.x, y: roomExit.y });
+                }
+            }
+            
+            // 然后，计算到出口的路径
+            if (targetExit) {
+                path.push({ x: targetExit.x + targetExit.width / 2, y: targetExit.y + targetExit.height / 2 });
+            }
+            
+            return path;
+        }
+        
+        // 选择最近的出口
+        function findNearestExit(x, y) {
+            let nearestExit = null;
+            let minDistance = Infinity;
+            
+            building.exits.forEach(exit => {
+                const exitCenterX = exit.x + exit.width / 2;
+                const exitCenterY = exit.y + exit.height / 2;
+                const distance = Math.sqrt(Math.pow(x - exitCenterX, 2) + Math.pow(y - exitCenterY, 2));
+                
+                if (distance < minDistance) {
+                    minDistance = distance;
+                    nearestExit = exit;
+                }
+            });
+            
+            return nearestExit;
+        }
+        
+        // 更新人群状态
+        function updatePeople(deltaTime) {
+            people.forEach(person => {
+                if (person.isEvacuated) return;
+                
+                // 检查是否在烟雾中
+                const isInSmoke = checkIfInSmoke(person.x, person.y);
+                if (isInSmoke && !person.isAffectedBySmoke) {
+                    person.isAffectedBySmoke = true;
+                    person.state = 'affected_by_smoke';
+                    person.slowdownFactor = 0.5; // 烟雾中移动速度减半
+                    person.color = person.affectedColor;
+                }
+                
+                // 更新状态
+                switch (person.state) {
+                    case 'in_room':
+                        // 开始疏散，找到最近的出口
+                        person.targetExit = findNearestExit(person.x, person.y);
+                        person.path = findPath(person.x, person.y, person.targetExit);
+                        person.pathIndex = 0;
+                        person.state = 'moving_to_exit';
+                        break;
+                        
+                    case 'moving_to_exit':
+                    case 'affected_by_smoke':
+                        if (person.path.length > 0 && person.pathIndex < person.path.length) {
+                            const target = person.path[person.pathIndex];
+                            moveToTarget(person, target, deltaTime);
+                            
+                            // 检查是否到达当前路径点
+                            const distToTarget = Math.sqrt(
+                                Math.pow(person.x - target.x, 2) + 
+                                Math.pow(person.y - target.y, 2)
+                            );
+                            
+                            if (distToTarget < 10) {
+                                person.pathIndex++;
+                                if (person.pathIndex >= person.path.length) {
+                                    person.state = 'evacuating';
+                                }
+                            }
+                        } else {
+                            // 如果没有路径，直接向出口移动
+                            if (person.targetExit) {
+                                const exitCenterX = person.targetExit.x + person.targetExit.width / 2;
+                                const exitCenterY = person.targetExit.y + person.targetExit.height / 2;
+                                moveToTarget(person, { x: exitCenterX, y: exitCenterY }, deltaTime);
+                                
+                                // 检查是否到达出口
+                                const distToExit = Math.sqrt(
+                                    Math.pow(person.x - exitCenterX, 2) + 
+                                    Math.pow(person.y - exitCenterY, 2)
+                                );
+                                
+                                if (distToExit < 20) {
+                                    person.state = 'evacuating';
+                                }
+                            }
+                        }
+                        break;
+                        
+                    case 'evacuating':
+                        // 已到达出口区域，标记为已疏散
+                        person.isEvacuated = true;
+                        person.state = 'evacuated';
+                        break;
+                }
+            });
+        }
+        
+        // 移动到目标点
+        function moveToTarget(person, target, deltaTime) {
+            const dx = target.x - person.x;
+            const dy = target.y - person.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            if (distance > 0) {
+                // 计算移动距离
+                const moveSpeed = person.speed * person.slowdownFactor * simulationState.speed;
+                const moveDistance = moveSpeed * deltaTime * 0.1;
+                
+                // 检查拥堵
+                const congestionFactor = checkCongestion(person.x, person.y);
+                
+                // 计算实际移动
+                const actualMove = Math.min(moveDistance * congestionFactor, distance);
+                
+                // 更新位置
+                person.x += (dx / distance) * actualMove;
+                person.y += (dy / distance) * actualMove;
+            }
+        }
+        
+        // 检查某点的拥堵程度
+        function checkCongestion(x, y) {
+            const congestionRadius = 30;
+            const peopleNearby = people.filter(p => {
+                if (p.isEvacuated) return false;
+                const dist = Math.sqrt(Math.pow(p.x - x, 2) + Math.pow(p.y - y, 2));
+                return dist < congestionRadius;
+            });
+            
+            const count = peopleNearby.length;
+            if (count < 5) return 1.0; // 无拥堵
+            if (count < 10) return 0.8; // 轻度拥堵
+            if (count < 15) return 0.6; // 中度拥堵
+            return 0.4; // 严重拥堵
+        }
+        
+        // 检查某点是否在烟雾中
+        function checkIfInSmoke(x, y) {
+            const gridX = Math.floor(x / smokeCellSize);
+            const gridY = Math.floor(y / smokeCellSize);
+            
+            const cell = smokeCells.find(c => c.x === gridX && c.y === gridY);
+            return cell ? cell.density > 0.3 : false;
+        }
+        
+        // 更新烟雾扩散
+        function updateSmoke(deltaTime) {
+            // 基于简化的扩散模型
+            const diffusionRate = 0.001 * simulationState.smokeSpeed * simulationState.speed;
+            const sourceX = Math.floor(building.fireSource.x / smokeCellSize);
+            const sourceY = Math.floor(building.fireSource.y / smokeCellSize);
+            
+            // 创建临时数组存储更新后的密度
+            const newDensities = smokeCells.map(cell => cell.density);
+            
+            smokeCells.forEach((cell, index) => {
+                // 火源持续产生烟雾
+                if (cell.x === sourceX && cell.y === sourceY) {
+                    newDensities[index] = Math.min(1.0, cell.density + diffusionRate * 5);
+                }
+                
+                // 向相邻单元格扩散
+                const neighbors = [
+                    { x: cell.x - 1, y: cell.y },
+                    { x: cell.x + 1, y: cell.y },
+                    { x: cell.x, y: cell.y - 1 },
+                    { x: cell.x, y: cell.y + 1 }
+                ];
+                
+                neighbors.forEach(neighbor => {
+                    const neighborCell = smokeCells.find(c => c.x === neighbor.x && c.y === neighbor.y);
+                    if (neighborCell) {
+                        const densityDiff = cell.density - neighborCell.density;
+                        if (densityDiff > 0) {
+                            const transfer = densityDiff * diffusionRate * deltaTime * 0.001;
+                            const neighborIndex = smokeCells.indexOf(neighborCell);
+                            newDensities[index] -= transfer;
+                            newDensities[neighborIndex] += transfer;
+                        }
+                    }
+                });
+            });
+            
+            // 更新烟雾密度
+            smokeCells.forEach((cell, index) => {
+                cell.density = Math.max(0, Math.min(1, newDensities[index]));
+            });
+        }
+        
+        // 获取拥堵区域信息
+        function getCongestionAreas() {
+            const congestionAreas = [];
+            
+            // 检查走廊拥堵
+            building.corridors.forEach(corridor => {
+                const peopleInCorridor = people.filter(p => {
+                    if (p.isEvacuated) return false;
+                    return p.x >= corridor.x && 
+                           p.x <= corridor.x + corridor.width && 
+                           p.y >= corridor.y && 
+                           p.y <= corridor.y + corridor.height;
+                });
+                
+                const count = peopleInCorridor.length;
+                let level = 'low';
+                if (count > 15) level = 'critical';
+                else if (count > 10) level = 'high';
+                else if (count > 5) level = 'medium';
+                
+                congestionAreas.push({
+                    name: corridor.name,
+                    count: count,
+                    level: level
+                });
+            });
+            
+            // 检查出口拥堵
+            building.exits.forEach(exit => {
+                const peopleNearExit = people.filter(p => {
+                    if (p.isEvacuated) return false;
+                    const exitCenterX = exit.x + exit.width / 2;
+                    const exitCenterY = exit.y + exit.height / 2;
+                    const dist = Math.sqrt(
+                        Math.pow(p.x - exitCenterX, 2) + 
+                        Math.pow(p.y - exitCenterY, 2)
+                    );
+                    return dist < 50;
+                });
+                
+                const count = peopleNearExit.length;
+                let level = 'low';
+                if (count > 10) level = 'critical';
+                else if (count > 7) level = 'high';
+                else if (count > 4) level = 'medium';
+                
+                congestionAreas.push({
+                    name: exit.name,
+                    count: count,
+                    level: level
+                });
+            });
+            
+            return congestionAreas;
+        }
+        
+        // 计算预计疏散时间
+        function calculateEstimatedTime() {
+            const evacuatedCount = people.filter(p => p.isEvacuated).length;
+            const remainingCount = people.length - evacuatedCount;
+            
+            if (evacuatedCount === 0) return null;
+            
+            const elapsedTime = simulationState.simulationTime;
+            const avgTimePerPerson = elapsedTime / evacuatedCount;
+            const estimatedRemainingTime = remainingCount * avgTimePerPerson;
+            
+            return elapsedTime + estimatedRemainingTime;
+        }
+        
+        // 格式化时间
+        function formatTime(seconds) {
+            if (seconds === null || seconds === undefined) return '--:--';
+            
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+        
+        // 更新UI
+        function updateUI() {
+            // 更新状态显示
+            const statusIndicator = document.getElementById('statusIndicator');
+            const statusText = document.getElementById('statusText');
+            
+            if (simulationState.isRunning && !simulationState.isPaused) {
+                statusIndicator.className = 'status-indicator status-running';
+                statusText.textContent = '状态: 运行中';
+            } else if (simulationState.isRunning && simulationState.isPaused) {
+                statusIndicator.className = 'status-indicator status-paused';
+                statusText.textContent = '状态: 已暂停';
+            } else {
+                statusIndicator.className = 'status-indicator status-stopped';
+                statusText.textContent = '状态: 已停止';
+            }
+            
+            // 更新数据面板
+            const evacuatedCount = people.filter(p => p.isEvacuated).length;
+            const remainingCount = people.length - evacuatedCount;
+            const smokeAffectedCount = people.filter(p => p.isAffectedBySmoke && !p.isEvacuated).length;
+            
+            document.getElementById('evacuatedCount').textContent = evacuatedCount;
+            document.getElementById('remainingCount').textContent = remainingCount;
+            document.getElementById('simulationTime').textContent = formatTime(simulationState.simulationTime);
+            
+            const estimatedTime = calculateEstimatedTime();
+            document.getElementById('estimatedTime').textContent = formatTime(estimatedTime);
+            document.getElementById('smokeAffected').textContent = smokeAffectedCount;
+            
+            // 更新拥堵区域
+            const congestionAreas = getCongestionAreas();
+            const congestionList = document.getElementById('congestionList');
+            
+            if (congestionAreas.length > 0) {
+                let html = '';
+                congestionAreas.forEach(area => {
+                    html += `
+                        <div class="congestion-item">
+                            <span>${area.name}</span>
+                            <span class="congestion-level ${area.level}">${area.count}人</span>
+                        </div>
+                    `;
+                });
+                congestionList.innerHTML = html;
+            } else {
+                congestionList.innerHTML = '<p style="color: #aaa; font-size: 0.85rem;">暂无拥堵数据</p>';
+            }
+        }
+        
+        // 绘制楼宇
+        function drawBuilding() {
+            // 绘制楼层背景
+            ctx.fillStyle = '#0f3460';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制房间
+            building.rooms.forEach(room => {
+                ctx.fillStyle = room.color;
+                ctx.fillRect(room.x, room.y, room.width, room.height);
+                
+                // 绘制房间边框
+                ctx.strokeStyle = building.floor.wallColor;
+                ctx.lineWidth = building.floor.wallThickness;
+                ctx.strokeRect(room.x, room.y, room.width, room.height);
+                
+                // 绘制房间名称
+                ctx.fillStyle = '#fff';
+                ctx.font = '12px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(room.name, room.x + room.width / 2, room.y + room.height / 2);
+            });
+            
+            // 绘制走廊
+            building.corridors.forEach(corridor => {
+                ctx.fillStyle = corridor.color;
+                ctx.fillRect(corridor.x, corridor.y, corridor.width, corridor.height);
+                
+                // 绘制走廊名称
+                ctx.fillStyle = '#fff';
+                ctx.font = '12px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(corridor.name, corridor.x + corridor.width / 2, corridor.y + corridor.height / 2);
+            });
+            
+            // 绘制出口
+            building.exits.forEach(exit => {
+                ctx.fillStyle = exit.color;
+                ctx.fillRect(exit.x, exit.y, exit.width, exit.height);
+                
+                // 绘制出口标识
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 14px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('出口', exit.x + exit.width / 2, exit.y + exit.height / 2 + 5);
+            });
+            
+            // 绘制火源
+            if (building.fireSource) {
+                const fire = building.fireSource;
+                
+                // 绘制火焰
+                const gradient = ctx.createRadialGradient(
+                    fire.x, fire.y, 0,
+                    fire.x, fire.y, fire.radius * 2
+                );
+                gradient.addColorStop(0, '#fbbf24');
+                gradient.addColorStop(0.5, '#f97316');
+                gradient.addColorStop(1, '#ef4444');
+                
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(fire.x, fire.y, fire.radius * 2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 绘制火源标识
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 12px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('火源', fire.x, fire.y + 4);
+            }
+        }
+        
+        // 绘制烟雾
+        function drawSmoke() {
+            smokeCells.forEach(cell => {
+                if (cell.density > 0.1) {
+                    const x = cell.x * smokeCellSize;
+                    const y = cell.y * smokeCellSize;
+                    
+                    // 根据密度设置透明度
+                    ctx.fillStyle = `rgba(100, 100, 100, ${cell.density * 0.7})`;
+                    ctx.fillRect(x, y, smokeCellSize, smokeCellSize);
+                }
+            });
+        }
+        
+        // 绘制人群
+        function drawPeople() {
+            const debugCheckbox = document.getElementById('debugLayerCheckbox');
+            const showDebugLayer = debugCheckbox ? debugCheckbox.checked : true;
+            
+            people.forEach((person, index) => {
+                if (person.isEvacuated) return;
+                
+                if (showDebugLayer) {
+                    // 调试模式：绘制非常明显的图层，确保不会被烟雾遮住
+                    
+                    // 0. 先绘制不透明的白色背景（最关键！确保不会被任何东西遮住）
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+                    ctx.beginPath();
+                    ctx.arc(person.x, person.y, person.radius + 15, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // 0.5 绘制红色外圈（最外层，非常明显）
+                    ctx.strokeStyle = '#ef4444';
+                    ctx.lineWidth = 6;
+                    ctx.beginPath();
+                    ctx.arc(person.x, person.y, person.radius + 12, 0, Math.PI * 2);
+                    ctx.stroke();
+                    
+                    // 1. 绘制路径线（如果有路径）
+                    if (person.path && person.path.length > 0 && person.pathIndex < person.path.length) {
+                        ctx.strokeStyle = 'rgba(255, 255, 0, 0.8)';
+                        ctx.lineWidth = 3;
+                        ctx.setLineDash([5, 5]);
+                        ctx.beginPath();
+                        ctx.moveTo(person.x, person.y);
+                        
+                        // 绘制从当前位置到路径节点的线
+                        for (let i = person.pathIndex; i < person.path.length; i++) {
+                            ctx.lineTo(person.path[i].x, person.path[i].y);
+                        }
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+                        
+                        // 绘制路径节点
+                        for (let i = person.pathIndex; i < person.path.length; i++) {
+                            ctx.fillStyle = '#ffff00';
+                            ctx.beginPath();
+                            ctx.arc(person.path[i].x, person.path[i].y, 6, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+                    
+                    // 2. 绘制大的青色边框（非常明显）
+                    ctx.strokeStyle = '#00ffff';
+                    ctx.lineWidth = 5;
+                    ctx.beginPath();
+                    ctx.arc(person.x, person.y, person.radius + 8, 0, Math.PI * 2);
+                    ctx.stroke();
+                    
+                    // 3. 绘制大的蓝色圆点（调试模式下非常明显）
+                    ctx.fillStyle = '#3b82f6';
+                    ctx.beginPath();
+                    ctx.arc(person.x, person.y, person.radius + 5, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // 4. 绘制人员编号（白色粗体，非常大）
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 20px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText((index + 1).toString(), person.x, person.y);
+                    
+                    // 5. 如果在烟雾中，绘制特殊标识
+                    if (person.isAffectedBySmoke) {
+                        // 绘制红色实心背景
+                        ctx.fillStyle = 'rgba(239, 68, 68, 0.8)';
+                        ctx.beginPath();
+                        ctx.arc(person.x, person.y, person.radius + 18, 0, Math.PI * 2);
+                        ctx.fill();
+                        
+                        // 绘制粗红色外圈
+                        ctx.strokeStyle = '#ef4444';
+                        ctx.lineWidth = 8;
+                        ctx.beginPath();
+                        ctx.arc(person.x, person.y, person.radius + 15, 0, Math.PI * 2);
+                        ctx.stroke();
+                        
+                        // 绘制烟雾影响标识（大字体）
+                        ctx.fillStyle = '#ffffff';
+                        ctx.font = 'bold 16px Arial';
+                        ctx.fillText('烟', person.x, person.y - person.radius - 20);
+                    }
+                    
+                    // 6. 如果被拥堵减速，绘制橙色标识
+                    if (person.slowdownFactor < 1.0) {
+                        ctx.fillStyle = '#f97316';
+                        ctx.font = 'bold 14px Arial';
+                        ctx.fillText('堵', person.x, person.y + person.radius + 20);
+                    }
+                    
+                } else {
+                    // 正常模式
+                    
+                    // 绘制不透明白色背景
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+                    ctx.beginPath();
+                    ctx.arc(person.x, person.y, person.radius + 10, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // 绘制人物外边框（白色，更明显）
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(person.x, person.y, person.radius + 5, 0, Math.PI * 2);
+                    ctx.stroke();
+                    
+                    // 绘制人物主体
+                    ctx.fillStyle = person.color;
+                    ctx.beginPath();
+                    ctx.arc(person.x, person.y, person.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // 如果在烟雾中，绘制特殊标识（黄色光环）
+                    if (person.isAffectedBySmoke) {
+                        ctx.strokeStyle = '#fbbf24';
+                        ctx.lineWidth = 4;
+                        ctx.beginPath();
+                        ctx.arc(person.x, person.y, person.radius + 8, 0, Math.PI * 2);
+                        ctx.stroke();
+                    }
+                }
+            });
+        }
+        
+        // 绘制拥堵区域
+        function drawCongestionAreas() {
+            const congestionAreas = getCongestionAreas();
+            
+            congestionAreas.forEach(area => {
+                // 获取区域边界
+                let areaBounds;
+                
+                if (area.name.includes('走廊')) {
+                    const corridor = building.corridors.find(c => c.name === area.name);
+                    if (corridor) {
+                        areaBounds = {
+                            x: corridor.x,
+                            y: corridor.y,
+                            width: corridor.width,
+                            height: corridor.height
+                        };
+                    }
+                } else if (area.name.includes('出口')) {
+                    const exit = building.exits.find(e => e.name === area.name);
+                    if (exit) {
+                        areaBounds = {
+                            x: exit.x - 20,
+                            y: exit.y - 20,
+                            width: exit.width + 40,
+                            height: exit.height + 40
+                        };
+                    }
+                }
+                
+                if (areaBounds) {
+                    // 根据拥堵级别设置颜色
+                    let color;
+                    switch (area.level) {
+                        case 'low':
+                            color = 'rgba(74, 222, 128, 0.2)';
+                            break;
+                        case 'medium':
+                            color = 'rgba(251, 191, 36, 0.3)';
+                            break;
+                        case 'high':
+                            color = 'rgba(249, 115, 22, 0.4)';
+                            break;
+                        case 'critical':
+                            color = 'rgba(239, 68, 68, 0.5)';
+                            break;
+                    }
+                    
+                    // 绘制拥堵区域高亮
+                    ctx.fillStyle = color;
+                    ctx.fillRect(areaBounds.x, areaBounds.y, areaBounds.width, areaBounds.height);
+                }
+            });
+        }
+        
+        // 调试输出函数
+        function printDebugInfo() {
+            // 计算统计数据
+            const totalCount = people.length;
+            const evacuatedCount = people.filter(p => p.isEvacuated).length;
+            const movingCount = people.filter(p => !p.isEvacuated && (p.state === 'moving_to_exit' || p.state === 'evacuating')).length;
+            const smokeAffectedCount = people.filter(p => p.isAffectedBySmoke && !p.isEvacuated).length;
+            
+            // 获取拥堵区域
+            const congestionAreas = getCongestionAreas();
+            const congestionCount = congestionAreas.filter(a => a.level !== 'low').length;
+            
+            // 计算预计疏散时间
+            const estimatedTime = calculateEstimatedTime();
+            
+            // 输出基本统计信息
+            console.log('========== 调试输出 [' + new Date().toLocaleTimeString() + '] ==========');
+            console.log('模拟时间: ' + formatTime(simulationState.simulationTime));
+            console.log('总人数: ' + totalCount);
+            console.log('已疏散人数: ' + evacuatedCount);
+            console.log('移动中人数: ' + movingCount);
+            console.log('受烟雾影响人数: ' + smokeAffectedCount);
+            console.log('拥堵区域数量 (非低级别): ' + congestionCount);
+            console.log('预计总疏散时间: ' + (estimatedTime ? formatTime(estimatedTime) : '暂无数据'));
+            
+            // 输出拥堵区域详情
+            if (congestionAreas.length > 0) {
+                console.log('--- 拥堵区域详情 ---');
+                congestionAreas.forEach(area => {
+                    console.log(`  ${area.name}: ${area.count}人, 级别: ${area.level}`);
+                });
+            }
+            
+            // 输出3个人员样本详情
+            const samplePeople = people.filter(p => !p.isEvacuated).slice(0, 3);
+            if (samplePeople.length > 0) {
+                console.log('--- 人员样本详情 (前3个未疏散人员) ---');
+                samplePeople.forEach((person, index) => {
+                    const targetExitName = person.targetExit ? person.targetExit.name : '未设置';
+                    const currentPathNode = person.path.length > 0 && person.pathIndex < person.path.length 
+                        ? `(${person.path[person.pathIndex].x.toFixed(1)}, ${person.path[person.pathIndex].y.toFixed(1)})` 
+                        : '无';
+                    const isSlowedByCongestion = person.slowdownFactor < 1.0;
+                    
+                    console.log(`  人员 ${index + 1}:`);
+                    console.log(`    当前位置: (${person.x.toFixed(1)}, ${person.y.toFixed(1)})`);
+                    console.log(`    目标出口: ${targetExitName}`);
+                    console.log(`    当前路径节点: ${currentPathNode}`);
+                    console.log(`    移动速度: ${person.speed.toFixed(2)} (基础) * ${person.slowdownFactor.toFixed(2)} (减速系数) = ${(person.speed * person.slowdownFactor).toFixed(2)}`);
+                    console.log(`    是否受烟雾影响: ${person.isAffectedBySmoke ? '是' : '否'}`);
+                    console.log(`    是否被拥堵减速: ${isSlowedByCongestion ? '是 (' + (person.slowdownFactor * 100).toFixed(0) + '%速度)' : '否'}`);
+                    console.log(`    当前状态: ${person.state}`);
+                });
+            }
+            
+            // 输出烟雾密度信息
+            console.log('--- 烟雾扩散状态 ---');
+            
+            // 火源附近烟雾密度
+            const fireGridX = Math.floor(building.fireSource.x / smokeCellSize);
+            const fireGridY = Math.floor(building.fireSource.y / smokeCellSize);
+            const fireCell = smokeCells.find(c => c.x === fireGridX && c.y === fireGridY);
+            console.log(`  火源位置烟雾密度: ${fireCell ? fireCell.density.toFixed(3) : '未知'}`);
+            
+            // 走廊烟雾密度
+            const corridor = building.corridors[0];
+            const corridorCenterX = Math.floor((corridor.x + corridor.width / 2) / smokeCellSize);
+            const corridorCenterY = Math.floor((corridor.y + corridor.height / 2) / smokeCellSize);
+            const corridorCell = smokeCells.find(c => c.x === corridorCenterX && c.y === corridorCenterY);
+            console.log(`  走廊中心烟雾密度: ${corridorCell ? corridorCell.density.toFixed(3) : '未知'}`);
+            
+            // 检查是否有路线被烟雾影响
+            const smokeDensityThreshold = 0.3;
+            const affectedCells = smokeCells.filter(c => c.density > smokeDensityThreshold);
+            console.log(`  烟雾密度 > ${smokeDensityThreshold} 的单元格数量: ${affectedCells.length}`);
+            
+            // 检查出口附近是否有烟雾
+            building.exits.forEach(exit => {
+                const exitGridX = Math.floor((exit.x + exit.width / 2) / smokeCellSize);
+                const exitGridY = Math.floor((exit.y + exit.height / 2) / smokeCellSize);
+                const exitCell = smokeCells.find(c => c.x === exitGridX && c.y === exitGridY);
+                if (exitCell && exitCell.density > smokeDensityThreshold) {
+                    console.log(`  ⚠️  ${exit.name} 附近烟雾密度较高: ${exitCell.density.toFixed(3)}，可能影响疏散`);
+                } else {
+                    console.log(`  ${exit.name} 附近烟雾密度: ${exitCell ? exitCell.density.toFixed(3) : '未知'}`);
+                }
+            });
+            
+            // 输出受烟雾影响人员的详细信息
+            const smokeAffectedPeople = people.filter(p => p.isAffectedBySmoke && !p.isEvacuated);
+            if (smokeAffectedPeople.length > 0) {
+                console.log('');
+                console.log('--- ✅ 受烟雾影响人员详情 ---');
+                smokeAffectedPeople.forEach((person, index) => {
+                    const personIndex = people.indexOf(person) + 1;
+                    const baseSpeed = person.speed.toFixed(2);
+                    const slowdownFactor = person.slowdownFactor.toFixed(2);
+                    const finalSpeed = (person.speed * person.slowdownFactor).toFixed(2);
+                    
+                    console.log(`  受影响人员 ${personIndex}:`);
+                    console.log(`    当前位置: (${person.x.toFixed(1)}, ${person.y.toFixed(1)})`);
+                    console.log(`    原始速度: ${baseSpeed}`);
+                    console.log(`    烟雾减速系数: ${slowdownFactor}`);
+                    console.log(`    最终速度: ${finalSpeed} (已减半)`);
+                    console.log(`    目标出口: ${person.targetExit ? person.targetExit.name : '未设置'}`);
+                });
+            }
+            
+            // 输出烟雾影响路线
+            if (affectedCells.length > 0) {
+                console.log('');
+                console.log('--- ✅ 烟雾影响路线分析 ---');
+                
+                // 检查走廊是否被烟雾覆盖
+                if (corridorCell && corridorCell.density > smokeDensityThreshold) {
+                    console.log(`  ⚠️  主走廊被烟雾覆盖 (密度: ${corridorCell.density.toFixed(3)})`);
+                    console.log(`     → 所有经过主走廊的疏散路线都受到影响`);
+                    
+                    // 具体列出受影响的路线
+                    building.rooms.forEach(room => {
+                        const roomPeople = people.filter(p => p.currentRoom === room && !p.isEvacuated);
+                        if (roomPeople.length > 0) {
+                            console.log(`     → ${room.name} 到出口的路线经过烟雾区域`);
+                        }
+                    });
+                }
+                
+                // 检查具体的高烟雾密度区域
+                affectedCells.forEach(cell => {
+                    const cellCenterX = cell.x * smokeCellSize + smokeCellSize / 2;
+                    const cellCenterY = cell.y * smokeCellSize + smokeCellSize / 2;
+                    
+                    // 检查这个单元格是否在走廊里
+                    const inCorridor = cellCenterX >= corridor.x && cellCenterX <= corridor.x + corridor.width &&
+                                       cellCenterY >= corridor.y && cellCenterY <= corridor.y + corridor.height;
+                    
+                    if (inCorridor) {
+                        console.log(`  📍 走廊区域烟雾热点: 网格(${cell.x}, ${cell.y}), 密度: ${cell.density.toFixed(3)}`);
+                        console.log(`     → 物理位置: (${cellCenterX.toFixed(0)}, ${cellCenterY.toFixed(0)})`);
+                    }
+                });
+            }
+            
+            console.log('==================================================');
+            console.log('');
+        }
+        
+        // 主绘制函数
+        function draw() {
+            // 清空画布
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制楼宇
+            drawBuilding();
+            
+            // 绘制烟雾
+            drawSmoke();
+            
+            // 绘制拥堵区域
+            drawCongestionAreas();
+            
+            // 绘制人群
+            drawPeople();
+        }
+        
+        // 模拟主循环
+        function simulationLoop(currentTime) {
+            if (simulationState.isRunning && !simulationState.isPaused) {
+                // 计算时间增量
+                if (simulationState.lastUpdateTime === 0) {
+                    simulationState.lastUpdateTime = currentTime;
+                }
+                
+                const deltaTime = currentTime - simulationState.lastUpdateTime;
+                simulationState.lastUpdateTime = currentTime;
+                
+                // 更新模拟时间
+                simulationState.simulationTime += deltaTime * 0.001 * simulationState.speed;
+                
+                // 更新烟雾
+                updateSmoke(deltaTime);
+                
+                // 更新人群
+                updatePeople(deltaTime);
+                
+                // 更新UI
+                updateUI();
+                
+                // 每隔2秒输出调试信息
+                if (simulationState.simulationTime - simulationState.lastDebugTime >= 2) {
+                    simulationState.lastDebugTime = simulationState.simulationTime;
+                    printDebugInfo();
+                }
+                
+                // 检查是否所有人员都已疏散
+                const allEvacuated = people.every(p => p.isEvacuated);
+                if (allEvacuated) {
+                    simulationState.isRunning = false;
+                    document.getElementById('startBtn').disabled = true;
+                    document.getElementById('pauseBtn').disabled = true;
+                    document.getElementById('resetBtn').disabled = false;
+                    alert('所有人员已疏散完成！');
+                }
+            }
+            
+            // 绘制场景
+            draw();
+            
+            // 继续循环
+            requestAnimationFrame(simulationLoop);
+        }
+        
+        // 初始化模拟
+        function initSimulation() {
+            // 初始化楼宇结构
+            initBuilding();
+            
+            // 初始化人群
+            const peopleCount = parseInt(document.getElementById('peopleSlider').value);
+            initPeople(peopleCount);
+            
+            // 初始化烟雾
+            initSmoke();
+            
+            // 重置模拟状态
+            simulationState = {
+                isRunning: false,
+                isPaused: false,
+                speed: parseFloat(document.getElementById('speedSlider').value),
+                smokeSpeed: parseFloat(document.getElementById('smokeSlider').value),
+                simulationTime: 0,
+                lastUpdateTime: 0,
+                lastDebugTime: 0
+            };
+            
+            // 更新UI
+            updateUI();
+            
+            // 打印前10个人的初始坐标，确认都在Canvas可视范围内
+            console.log('========== 初始人员位置 (页面加载时) ==========');
+            console.log('Canvas尺寸: width=' + canvas.width + ', height=' + canvas.height);
+            console.log('');
+            console.log('--- 前10个人的初始坐标 ---');
+            for (let i = 0; i < Math.min(10, people.length); i++) {
+                const person = people[i];
+                const inBounds = person.x >= 0 && person.x <= canvas.width && person.y >= 0 && person.y <= canvas.height;
+                console.log(`  人员 ${i + 1}: (${person.x.toFixed(1)}, ${person.y.toFixed(1)}) - ${inBounds ? '在可视范围内' : '⚠️ 不在可视范围内'}`);
+            }
+            console.log('');
+            console.log('--- Canvas边界验证 ---');
+            console.log('  Canvas左上角: (0, 0)');
+            console.log('  Canvas右下角: (' + canvas.width + ', ' + canvas.height + ')');
+            console.log('');
+            console.log('--- 房间位置参考 ---');
+            building.rooms.slice(0, 4).forEach((room, i) => {
+                console.log(`  ${room.name}: x=${room.x}, y=${room.y}, width=${room.width}, height=${room.height}`);
+            });
+            console.log('==================================================');
+            console.log('');
+        }
+        
+        // 事件监听器
+        document.getElementById('startBtn').addEventListener('click', function() {
+            if (!simulationState.isRunning) {
+                // 首次开始
+                simulationState.isRunning = true;
+                simulationState.isPaused = false;
+                simulationState.lastUpdateTime = 0;
+                
+                document.getElementById('startBtn').disabled = true;
+                document.getElementById('pauseBtn').disabled = false;
+                document.getElementById('resetBtn').disabled = false;
+                
+                // 禁用参数调整
+                document.getElementById('peopleSlider').disabled = true;
+            } else if (simulationState.isPaused) {
+                // 从暂停恢复
+                simulationState.isPaused = false;
+                simulationState.lastUpdateTime = 0;
+                
+                document.getElementById('startBtn').disabled = true;
+                document.getElementById('pauseBtn').disabled = false;
+            }
+        });
+        
+        document.getElementById('pauseBtn').addEventListener('click', function() {
+            if (simulationState.isRunning && !simulationState.isPaused) {
+                simulationState.isPaused = true;
+                
+                document.getElementById('startBtn').disabled = false;
+                document.getElementById('startBtn').textContent = '继续';
+                document.getElementById('pauseBtn').disabled = true;
+            }
+        });
+        
+        document.getElementById('resetBtn').addEventListener('click', function() {
+            // 重置所有状态
+            initSimulation();
+            
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('startBtn').textContent = '开始模拟';
+            document.getElementById('pauseBtn').disabled = true;
+            document.getElementById('resetBtn').disabled = true;
+            
+            // 启用参数调整
+            document.getElementById('peopleSlider').disabled = false;
+        });
+        
+        // 滑块事件
+        document.getElementById('speedSlider').addEventListener('input', function() {
+            const value = this.value;
+            document.getElementById('speedValue').textContent = value;
+            simulationState.speed = parseFloat(value);
+        });
+        
+        document.getElementById('peopleSlider').addEventListener('input', function() {
+            const value = this.value;
+            document.getElementById('peopleValue').textContent = value;
+            
+            // 只有在模拟未运行时才更新人数
+            if (!simulationState.isRunning) {
+                initPeople(parseInt(value));
+                updateUI();
+                draw();
+            }
+        });
+        
+        document.getElementById('smokeSlider').addEventListener('input', function() {
+            const value = this.value;
+            document.getElementById('smokeValue').textContent = value;
+            simulationState.smokeSpeed = parseFloat(value);
+        });
+        
+        // 初始化
+        initSimulation();
+        
+        // 开始渲染循环
+        requestAnimationFrame(simulationLoop);
+    </script>
+</body>
+</html>
